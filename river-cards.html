@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>River — a two-player card game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Young+Serif&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --table:#123a3f; --table-deep:#0c2a2e; --rail:#1d4c52;
+  --brass:#d4ab52; --brass-dim:#9c7d3c;
+  --ivory:#f8f4ea; --ink:#1d1b18; --red:#b8322a; --mist:#a9c3c0;
+  --ui:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --face:"Young Serif", Georgia, "Times New Roman", serif;
+  --cw:clamp(54px, 12.5vw, 82px);
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:var(--ui); color:var(--ivory);
+  background:radial-gradient(ellipse at 50% 40%, var(--table) 0%, var(--table-deep) 75%) fixed, var(--table-deep);
+  line-height:1.45;
+}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.hidden{display:none !important}
+
+/* ---------- lobby ---------- */
+.lobby{max-width:30rem;margin:0 auto;padding:3rem 1.25rem 2rem}
+.wordmark{font-family:var(--face);font-size:clamp(3.5rem,14vw,6rem);line-height:.9;margin:0;color:var(--ivory);letter-spacing:-.02em}
+.wordmark-sub{margin:.6rem 0 2.25rem;color:var(--mist);font-size:1.05rem;max-width:26rem}
+.fan{display:flex;margin:0 0 1.75rem;height:calc(var(--cw)*1.45)}
+.fan .card{margin-right:calc(var(--cw)*-.45);transform-origin:bottom center}
+.field{display:block;margin-bottom:1.25rem}
+.field span{display:block;font-size:.9rem;color:var(--mist);margin-bottom:.35rem}
+.field input{width:100%;padding:.7rem .85rem;border-radius:8px;border:1px solid var(--rail);background:var(--table-deep);color:var(--ivory);font:inherit;font-size:1.05rem}
+.row{display:flex;gap:.6rem;flex-wrap:wrap}
+.btn{border:0;border-radius:999px;padding:.7rem 1.3rem;font-weight:600;background:var(--brass);color:var(--ink)}
+.btn:hover{background:#e2bd69}
+.btn:disabled{background:var(--rail);color:var(--mist);cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ivory);box-shadow:inset 0 0 0 1.5px var(--brass-dim)}
+.btn.ghost:hover{box-shadow:inset 0 0 0 1.5px var(--brass)}
+.btn.ghost:disabled{background:transparent;color:var(--mist);box-shadow:inset 0 0 0 1.5px var(--rail);opacity:.6}
+.join-row{display:flex;gap:.6rem;margin-top:.6rem}
+.join-row input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.15em}
+.panel{margin-top:1.5rem;padding:1.1rem 1.2rem;border-radius:12px;background:rgba(0,0,0,.18);border:1px solid var(--rail)}
+.code{font-family:var(--face);font-size:2.4rem;letter-spacing:.18em;color:var(--brass)}
+.muted{color:var(--mist)}
+.small{font-size:.88rem}
+.linkbox{display:flex;gap:.5rem;margin-top:.6rem}
+.linkbox input{flex:1;min-width:0;padding:.5rem .7rem;border-radius:8px;border:1px solid var(--rail);background:var(--table-deep);color:var(--ivory);font:inherit;font-size:.85rem}
+.text-btn{background:none;border:0;color:var(--brass);padding:0;text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- table ---------- */
+.game{max-width:62rem;margin:0 auto;padding:.9rem 1rem 2rem;display:grid;gap:1rem}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.topbar .brand{font-family:var(--face);font-size:1.6rem}
+.score{color:var(--mist);font-size:.95rem}
+.score b{color:var(--ivory)}
+.seat{display:flex;align-items:center;gap:1rem;min-height:calc(var(--cw)*.95)}
+.seat-name{font-weight:600;font-size:1.05rem}
+.seat-meta{color:var(--mist);font-size:.88rem}
+.backs{display:flex}
+.backs .card{--cw:clamp(34px,7vw,46px);margin-right:calc(var(--cw)*-.62)}
+.felt{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1rem;padding:1.2rem 0}
+.piles{display:flex;gap:clamp(1rem,4vw,2.5rem);align-items:flex-end;justify-content:center}
+.pile{display:grid;justify-items:center;gap:.4rem}
+.pile-label{font-size:.82rem;color:var(--mist)}
+.deck-btn{background:none;border:0;padding:0;position:relative}
+.deck-btn:disabled{cursor:default;opacity:.55}
+.deck-btn .card{box-shadow:3px 3px 0 var(--table-deep),5px 5px 0 rgba(248,244,234,.25)}
+.discard{position:relative}
+.pickup-badge{position:absolute;top:-.7rem;right:-.9rem;background:var(--red);color:#fff;font-weight:800;border-radius:999px;padding:.15rem .55rem;font-size:.95rem;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.turn{font-family:var(--face);font-size:clamp(1.3rem,3.6vw,1.9rem);line-height:1.15;text-align:right}
+.turn small{display:block;font-family:var(--ui);font-size:.9rem;color:var(--mist);margin-top:.3rem}
+.log{list-style:none;margin:0;padding:0;font-size:.86rem;color:var(--mist);max-height:7.5rem;overflow:auto}
+.log li{padding:.12rem 0}
+.log li:first-child{color:var(--ivory)}
+
+.tray{border-radius:14px;border:1.5px dashed var(--brass-dim);padding:.8rem;min-height:calc(var(--cw)*1.4 + 1.6rem);display:flex;align-items:center;gap:.9rem;flex-wrap:wrap}
+.tray.ready{border-style:solid;border-color:var(--brass);background:rgba(212,171,82,.07)}
+.tray.bad{border-color:#e07a6f}
+.tray-cards{display:flex;gap:.35rem;flex-wrap:wrap;flex:1;min-width:10rem}
+.tray-hint{color:var(--mist);font-size:.92rem;flex-basis:100%}
+.tray-hint.bad{color:#f2a49b}
+.tray-actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.suit-pick{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+.suit-pick span{color:var(--mist);font-size:.9rem;margin-right:.2rem}
+.suit-btn{width:2.9rem;height:2.9rem;border-radius:50%;border:0;background:var(--ivory);color:var(--ink);font-size:1.45rem;line-height:1;font-family:var(--face)}
+.suit-btn.red{color:var(--red)}
+.suit-btn:hover{background:#fff;transform:translateY(-2px)}
+.called-badge{position:absolute;top:-1.55rem;left:50%;transform:translateX(-50%);background:var(--ivory);border-radius:999px;padding:.1rem .6rem;font-size:.85rem;font-weight:800;white-space:nowrap;box-shadow:0 2px 0 rgba(0,0,0,.25);color:var(--ink)}
+.called-badge.red{color:var(--red)}
+
+.hand-head{display:flex;justify-content:space-between;align-items:baseline}
+.hand{display:flex;flex-wrap:wrap;gap:.45rem;padding-top:.6rem}
+
+/* ---------- cards ---------- */
+.card{
+  width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.09);
+  background:var(--ivory);color:var(--ink);border:0;padding:0;position:relative;flex:none;
+  box-shadow:0 1px 0 rgba(0,0,0,.25),0 4px 10px rgba(0,0,0,.22);
+  font-family:var(--face);transition:transform .14s ease, opacity .14s ease, box-shadow .14s ease;
+}
+.card.red{color:var(--red)}
+.card .idx{position:absolute;top:.28em;left:.36em;font-size:calc(var(--cw)*.24);line-height:1;text-align:center}
+.card .idx i{display:block;font-style:normal;font-size:.85em}
+.card .idx.br{top:auto;left:auto;bottom:.28em;right:.36em;transform:rotate(180deg)}
+.card .mid{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--cw)*.5)}
+.card.face .mid{font-size:calc(var(--cw)*.56)}
+.card.face .mid::before{content:"";position:absolute;inset:18% 20%;border:1.5px solid currentColor;border-radius:4px;opacity:.35}
+.card .tag{position:absolute;left:50%;bottom:-.1em;transform:translate(-50%,40%);font-family:var(--ui);font-weight:800;font-size:calc(var(--cw)*.15);background:var(--ink);color:var(--ivory);padding:.1em .5em;border-radius:999px;white-space:nowrap}
+.card.back{background:
+  repeating-linear-gradient(45deg, transparent 0 5px, rgba(212,171,82,.28) 5px 6px),
+  repeating-linear-gradient(-45deg, transparent 0 5px, rgba(212,171,82,.28) 5px 6px), #6b2620;
+  box-shadow:inset 0 0 0 3px var(--ivory),0 2px 6px rgba(0,0,0,.3)}
+.hand .card{cursor:pointer}
+.hand .card.can:hover{transform:translateY(-6px)}
+.hand .card.cant{opacity:.42}
+.hand .card.staged{opacity:.18;transform:scale(.94)}
+.hand .card:disabled{cursor:default}
+.tray .card{--cw:clamp(46px,10vw,66px);cursor:pointer}
+.tray .card .order{position:absolute;top:-.55rem;right:-.45rem;background:var(--brass);color:var(--ink);font-family:var(--ui);font-weight:800;font-size:.75rem;width:1.3rem;height:1.3rem;border-radius:50%;display:grid;place-items:center}
+.card.land{animation:land .32s ease-out}
+@keyframes land{from{transform:translateY(-18px) rotate(-6deg);opacity:.2}to{transform:none;opacity:1}}
+
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ivory);color:var(--ink);padding:.65rem 1.1rem;border-radius:10px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.35);z-index:20;max-width:90vw}
+.over{text-align:center;padding:1.2rem;border-radius:14px;background:rgba(0,0,0,.22);border:1px solid var(--brass-dim)}
+.over h2{font-family:var(--face);font-weight:400;font-size:2rem;margin:0 0 .4rem}
+
+dialog{max-width:36rem;width:calc(100% - 2rem);border:0;border-radius:14px;padding:1.4rem 1.5rem;background:var(--ivory);color:var(--ink);font-family:var(--ui)}
+dialog::backdrop{background:rgba(5,20,22,.7)}
+dialog h2{font-family:var(--face);font-weight:400;margin:0 0 .6rem;font-size:1.7rem}
+dialog p{margin:.5rem 0}
+dialog .eg{background:#ece5d3;border-radius:8px;padding:.5rem .7rem;font-size:.92rem}
+
+@media (max-width:640px){
+  .felt{grid-template-columns:1fr;justify-items:center;padding:.6rem 0}
+  .turn{text-align:center;order:-1}
+  .log{text-align:center}
+}
+@media (prefers-reduced-motion:reduce){.card,.card.land{transition:none;animation:none}}
+</style>
+</head>
+<body>
+
+<!-- ============ LOBBY ============ -->
+<main id="lobby" class="lobby">
+  <h1 class="wordmark">River</h1>
+  <p class="wordmark-sub">A two-player card game. Match the suit or rank, stack your Queens, and run your cards down the river.</p>
+  <div class="fan" id="lobbyFan" aria-hidden="true"></div>
+
+  <label class="field"><span>Your name</span><input id="nameInput" maxlength="16" autocomplete="nickname" placeholder="e.g. Sam"></label>
+
+  <div id="lobbyChoices">
+    <div class="row">
+      <button class="btn" id="hostBtn">Host a game</button>
+      <button class="btn ghost" id="rulesBtn1">How to play</button>
+    </div>
+    <div class="panel">
+      <div class="muted small">Got a code from a friend?</div>
+      <div class="join-row">
+        <input id="codeInput" maxlength="5" placeholder="CODE" aria-label="Game code" autocomplete="off">
+        <button class="btn" id="joinBtn">Join</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hostWait" class="panel hidden">
+    <div class="muted small">Your game code</div>
+    <div class="code" id="codeOut">·····</div>
+    <p class="small muted" style="margin:.4rem 0 0">Send your friend this code, or the link below. The game starts as soon as they join. Keep this tab open — you’re the host.</p>
+    <div class="linkbox"><input id="linkOut" readonly aria-label="Invite link"><button class="btn" id="copyBtn">Copy</button></div>
+  </div>
+
+  <p id="lobbyStatus" class="small muted" role="status"></p>
+</main>
+
+<!-- ============ GAME ============ -->
+<main id="game" class="game hidden">
+  <div class="topbar">
+    <span class="brand">River</span>
+    <span class="score" id="score"></span>
+    <button class="text-btn" id="rulesBtn2">Rules</button>
+  </div>
+
+  <section class="seat" aria-label="Opponent">
+    <div>
+      <div class="seat-name" id="oppName"></div>
+      <div class="seat-meta" id="oppMeta"></div>
+    </div>
+    <div class="backs" id="oppBacks" aria-hidden="true"></div>
+  </section>
+
+  <section class="felt">
+    <ol class="log" id="log" aria-label="What just happened" reversed></ol>
+    <div class="piles">
+      <div class="pile">
+        <button class="deck-btn" id="deckBtn" aria-label="Draw from the deck"><div class="card back"></div></button>
+        <span class="pile-label" id="deckLabel"></span>
+      </div>
+      <div class="pile">
+        <div class="discard" id="discard"></div>
+        <span class="pile-label">To play on</span>
+      </div>
+    </div>
+    <div class="turn" id="turn" aria-live="polite"></div>
+  </section>
+
+  <section id="overBox" class="over hidden" aria-live="polite">
+    <h2 id="overTitle"></h2>
+    <p class="muted" id="overSub"></p>
+    <button class="btn" id="againBtn">Deal the next hand</button>
+  </section>
+
+  <section id="playArea">
+    <div class="tray" id="tray">
+      <div class="tray-cards" id="trayCards"></div>
+      <div class="tray-actions">
+        <button class="btn" id="playBtn" disabled>Play</button>
+        <div class="suit-pick hidden" id="suitPick"><span>Play and change the suit to</span></div>
+        <button class="btn ghost" id="clearBtn">Clear</button>
+        <button class="btn ghost" id="drawBtn">Pick up a card</button>
+      </div>
+      <div class="tray-hint" id="trayHint"></div>
+    </div>
+    <div class="hand-head" style="margin-top:1rem">
+      <span class="seat-name" id="myName"></span>
+      <button class="text-btn small" id="sortBtn">Sort by rank</button>
+    </div>
+    <div class="hand" id="hand"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden" role="alert"></div>
+
+<dialog id="rules">
+  <h2>How to play River</h2>
+  <p>Each player gets seven cards. The player who didn’t deal goes first, playing onto the card flipped from the deck. Your first card must match it by <b>suit</b> or <b>rank</b>. If you can’t play anything, you must pick up a card and your turn ends. You can’t pick up while you have a card you could play. First to empty their hand wins.</p>
+  <p><b>Ace</b> can go on any card, and you choose which suit is in play next.</p>
+  <p><b>Jack</b> skips your opponent’s turn, so you go again — but your next card must be the same suit as the top card. If you don’t have one, you pick up. Each Jack is one skip.</p>
+  <p><b>Queen</b> makes your opponent pick up two. They can answer with any Queen to pass the pick-up back, now four, and you can answer again with another Queen to make it six, and so on. Whoever can’t answer picks up the lot.</p>
+  <p><b>King</b> must have another card of its suit put down alongside it. If you don’t have one, you pick up a card (so you can’t go out on a King).</p>
+  <p><b>Playing several cards at once.</b> Tap cards in the order you want to play them. Each card after the first must be the same rank as the card before it, or the same suit and one rank above or below it (a river), or any card of the same suit after a King. Mix these freely.</p>
+  <p class="eg">On a 6♣: 6♥ 6♠ 7♠ 8♠ 8♦ is one play — a pair onto the 6♣, a river up the spades, then a matching 8.<br>On a 4♦: K♦ 9♦ uses the King to add any diamond.</p>
+  <p class="small">Aces are low in a river (A–2 is a river, K–A isn’t). Every Jack and Queen in a play counts. The first flipped card has no effect. The last card you put down is the one your opponent plays on.</p>
+  <button class="btn" id="closeRules" style="margin-top:.5rem">Got it</button>
+</dialog>
+
+<script id="engine">
+/* ==================== GAME ENGINE (pure, host-authoritative) ==================== */
+const Engine = (() => {
+  const SUITS = ['S','H','D','C'];
+  const SYM = {S:'♠',H:'♥',D:'♦',C:'♣'};
+  const SUIT_NAME = {S:'spades',H:'hearts',D:'diamonds',C:'clubs'};
+  const NAMES = {1:'A',11:'J',12:'Q',13:'K'};
+  const rankName = r => NAMES[r] || String(r);
+  const label = c => rankName(c.r) + SYM[c.s];
+  const isRed = c => c.s === 'H' || c.s === 'D';
+
+  function newDeck(){
+    const d = [];
+    for (const s of SUITS) for (let r = 1; r <= 13; r++) d.push({r, s, id: rankName(r) + s});
+    return d;
+  }
+  function shuffle(a, rnd = Math.random){
+    for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  /* What a player is allowed to start with this turn.
+     view-shaped input: {top, calledSuit, pending, lock, me/current}. */
+  function makeCtx(s, p){
+    const top = s.top || s.discard[s.discard.length - 1];
+    return {
+      top,
+      suit: s.calledSuit || top.s,                                   // suit in play (an Ace can change it)
+      facing: s.pending.amount > 0 && s.pending.target === p,        // must answer a Queen stack
+      amount: s.pending.amount,
+      mustSuit: (s.lock && s.lock.player === p) ? s.lock.suit : null // extra turn after a Jack
+    };
+  }
+
+  // Can `card` be the first card of a play?
+  function startsOn(ctx, card){
+    if (ctx.facing) return card.r === 12;
+    if (ctx.mustSuit) return card.s === ctx.mustSuit;
+    if (card.r === 1) return true;                                    // Aces go on anything
+    return card.s === ctx.suit || card.r === ctx.top.r;
+  }
+  // Can `cur` follow `prev` inside one play?
+  function canFollow(prev, cur){
+    if (cur.r === prev.r) return true;                                  // same rank
+    if (cur.s === prev.s && Math.abs(cur.r - prev.r) === 1) return true; // river
+    if (prev.r === 13 && cur.s === prev.s) return true;                 // King bonus
+    return false;
+  }
+  function hasPlay(ctx, hand){ return hand.some(c => startsOn(ctx, c)); }
+
+  function startReason(ctx, f){
+    if (ctx.facing) return `You must start with a Queen to pass the pick-up back, or pick up ${ctx.amount}.`;
+    if (ctx.mustSuit) return `After a Jack your next card must be a ${SYM[ctx.mustSuit]}.`;
+    return `${label(f)} doesn’t match. Play a ${SYM[ctx.suit]}, a ${rankName(ctx.top.r)}, or an Ace.`;
+  }
+
+  /* cards: the play, in order. hand: the player's full hand (to enforce the King rule). */
+  function checkSequence(ctx, cards, hand){
+    if (!cards.length) return {ok:false, reason:'Choose at least one card.'};
+    if (!startsOn(ctx, cards[0])) return {ok:false, reason: startReason(ctx, cards[0])};
+    for (let i = 1; i < cards.length; i++){
+      if (!canFollow(cards[i-1], cards[i])){
+        return {ok:false, reason:`${label(cards[i])} can’t follow ${label(cards[i-1])}. It needs the same rank, the same suit one step away, or to come after a King of that suit.`};
+      }
+    }
+    const last = cards[cards.length - 1];
+    const ids = new Set(cards.map(c => c.id));
+    const left = hand ? hand.filter(c => !ids.has(c.id)) : [];
+    let kingPickup = false;
+    if (last.r === 13){
+      const follow = left.find(c => c.s === last.s);
+      if (follow) return {ok:false, reason:`After ${label(last)} you must add a ${SYM[last.s]} — you have ${label(follow)}.`};
+      kingPickup = true;                       // nothing to add: you'll pick up one
+    }
+    const needsSuit = last.r === 1 && left.length > 0;
+    return {ok:true, kingPickup, needsSuit};
+  }
+
+  function newGame(names){
+    return {names: names.slice(0,2), scores:[0,0], dealer:0, round:0, log:[]};
+  }
+  function addLog(st, text){ st.log.unshift(text); if (st.log.length > 30) st.log.length = 30; }
+
+  function dealRound(st, rnd){
+    st.round++;
+    st.deck = shuffle(newDeck(), rnd);
+    st.hands = [[],[]];
+    const first = 1 - st.dealer;
+    for (let i = 0; i < 7; i++){ st.hands[first].push(st.deck.pop()); st.hands[st.dealer].push(st.deck.pop()); }
+    st.discard = [st.deck.pop()];
+    st.current = first;
+    st.pending = {amount:0, target:null};
+    st.skips = [0,0];
+    st.calledSuit = null;
+    st.lock = null;
+    st.winner = null;
+    st.phase = 'play';
+    st.lastPlay = null;
+    addLog(st, `${st.names[st.dealer]} dealt. ${label(st.discard[0])} is turned up and ${st.names[first]} goes first.`);
+    return st;
+  }
+
+  function drawOne(st){
+    if (!st.deck.length && st.discard.length > 1){
+      const top = st.discard.pop();
+      st.deck = shuffle(st.discard);
+      st.discard = [top];
+      addLog(st, 'The discard pile was shuffled into a new deck.');
+    }
+    return st.deck.pop() || null;
+  }
+
+  function passTurn(st, p){
+    const opp = 1 - p;
+    if (st.skips[opp] > 0){
+      st.skips[opp]--;
+      st.current = p;
+      st.lock = {player:p, suit: makeCtx(st, p).suit};
+      addLog(st, `${st.names[opp]}’s turn is skipped. ${st.names[p]} must play a ${SYM[st.lock.suit]} or pick up.`);
+    } else {
+      st.current = opp;
+    }
+  }
+
+  function applyAction(st, p, a){
+    if (!a || typeof a !== 'object') return {ok:false, error:'Unknown action.'};
+    if (a.kind === 'newRound'){
+      if (st.phase !== 'over') return {ok:false, error:'The hand isn’t finished yet.'};
+      st.dealer = 1 - st.dealer;
+      dealRound(st);
+      return {ok:true};
+    }
+    if (st.phase !== 'play') return {ok:false, error:'The hand is over.'};
+    if (st.current !== p) return {ok:false, error:'It isn’t your turn.'};
+    const opp = 1 - p;
+    const ctx = makeCtx(st, p);
+
+    if (a.kind === 'draw'){
+      if (!ctx.facing && hasPlay(ctx, st.hands[p])) return {ok:false, error:'You have a card you can play, so you can’t pick up.'};
+      const n = ctx.facing ? ctx.amount : 1;
+      let got = 0;
+      for (let i = 0; i < n; i++){ const c = drawOne(st); if (!c) break; st.hands[p].push(c); got++; }
+      if (ctx.facing){
+        addLog(st, `${st.names[p]} picked up ${got}.`);
+        st.pending = {amount:0, target:null};
+      } else {
+        addLog(st, got ? `${st.names[p]} couldn’t play and picked up a card.` : `${st.names[p]} couldn’t play, and the deck is empty.`);
+      }
+      st.lock = null;
+      st.lastPlay = null;
+      passTurn(st, p);
+      return {ok:true};
+    }
+
+    if (a.kind === 'play'){
+      const ids = Array.isArray(a.ids) ? a.ids : [];
+      if (new Set(ids).size !== ids.length) return {ok:false, error:'A card was chosen twice.'};
+      const hand = st.hands[p];
+      const cards = ids.map(id => hand.find(c => c.id === id));
+      if (cards.some(c => !c)) return {ok:false, error:'That card isn’t in your hand.'};
+      const chk = checkSequence(ctx, cards, hand);
+      if (!chk.ok) return {ok:false, error:chk.reason};
+      if (chk.needsSuit && !SUITS.includes(a.suit)) return {ok:false, error:'Choose a suit for your Ace.'};
+
+      st.hands[p] = hand.filter(c => !ids.includes(c.id));
+      st.discard.push(...cards);
+      st.lastPlay = {by:p, ids: ids.slice()};
+      st.lock = null;
+      st.calledSuit = chk.needsSuit ? a.suit : null;
+
+      const queens = cards.filter(c => c.r === 12).length;
+      const jacks  = cards.filter(c => c.r === 11).length;
+      let msg = `${st.names[p]} played ${cards.map(label).join(' ')}.`;
+      if (st.calledSuit) msg += ` The suit is now ${SUIT_NAME[st.calledSuit]} ${SYM[st.calledSuit]}.`;
+      if (queens){
+        st.pending = {amount: st.pending.amount + 2 * queens, target: opp};
+        msg += ` ${st.names[opp]} must pick up ${st.pending.amount} or answer with a Queen.`;
+      }
+      if (jacks){ st.skips[opp] += jacks; }
+      addLog(st, msg);
+
+      if (chk.kingPickup){
+        const c = drawOne(st);
+        if (c){ st.hands[p].push(c); }
+        addLog(st, `${st.names[p]} had no ${SYM[cards[cards.length-1].s]} to go with the King and picked up a card.`);
+      }
+
+      if (st.hands[p].length === 0){
+        st.phase = 'over';
+        st.winner = p;
+        st.scores[p]++;
+        st.pending = {amount:0, target:null};
+        st.lock = null;
+        addLog(st, `${st.names[p]} is out of cards and wins the hand!`);
+        return {ok:true};
+      }
+      passTurn(st, p);
+      return {ok:true};
+    }
+    return {ok:false, error:'Unknown action.'};
+  }
+
+  function viewFor(st, p){
+    return {
+      me: p, names: st.names, scores: st.scores, dealer: st.dealer, round: st.round,
+      hand: st.hands[p], oppCount: st.hands[1-p].length,
+      top: st.discard[st.discard.length - 1], calledSuit: st.calledSuit, lock: st.lock,
+      deckCount: st.deck.length, current: st.current, pending: st.pending,
+      skips: st.skips, phase: st.phase, winner: st.winner,
+      lastPlay: st.lastPlay, log: st.log.slice(0, 8)
+    };
+  }
+
+  return {SUITS, SYM, SUIT_NAME, label, rankName, isRed, makeCtx, startsOn, canFollow, hasPlay, checkSequence, newGame, dealRound, applyAction, viewFor};
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
+</script>
+
+<script>
+/* ==================== UI + NETWORKING ==================== */
+const $ = id => document.getElementById(id);
+const PREFIX = 'river-cardgame-';
+let peer = null, conn = null, isHost = false;
+let state = null;        // host only: full game state
+let view = null;         // what this player can see
+let staged = [];         // card ids in play order
+let sortMode = 'suit';
+let lastRenderedTop = null;
+
+/* ---------- card rendering ---------- */
+const TAGS = {1:'Suit', 11:'Skip', 12:'+2', 13:'Bonus'};
+function cardEl(c, tagName = 'div'){
+  const el = document.createElement(tagName);
+  el.className = 'card' + (Engine.isRed(c) ? ' red' : '') + (c.r > 10 ? ' face' : '');
+  const rn = Engine.rankName(c.r), sym = Engine.SYM[c.s];
+  const idx = () => { const s = document.createElement('span'); s.className='idx'; s.textContent = rn; const i = document.createElement('i'); i.textContent = sym; s.appendChild(i); return s; };
+  el.appendChild(idx());
+  const br = idx(); br.classList.add('br'); el.appendChild(br);
+  const mid = document.createElement('span'); mid.className = 'mid'; mid.textContent = c.r > 10 ? rn : sym; el.appendChild(mid);
+  if (TAGS[c.r]){ const t = document.createElement('span'); t.className='tag'; t.textContent = TAGS[c.r]; el.appendChild(t); }
+  el.setAttribute('aria-label', Engine.label(c));
+  return el;
+}
+function backEl(){ const d = document.createElement('div'); d.className = 'card back'; return d; }
+
+/* ---------- lobby ---------- */
+(function lobbyFan(){
+  const fan = $('lobbyFan');
+  [{r:7,s:'H'},{r:8,s:'H'},{r:12,s:'S'},{r:12,s:'D'},{r:13,s:'C'}].forEach((c,i) => {
+    const el = cardEl(c); el.style.transform = `rotate(${(i-2)*7}deg) translateY(${Math.abs(i-2)*4}px)`; fan.appendChild(el);
+  });
+})();
+try { $('nameInput').value = localStorage.getItem('river-name') || ''; } catch(e){}
+const params = new URLSearchParams(location.search);
+if (params.get('join')) $('codeInput').value = params.get('join').toUpperCase().slice(0,5);
+
+function myNameValue(){
+  const n = $('nameInput').value.trim().slice(0,16) || (isHost ? 'Host' : 'Guest');
+  try { localStorage.setItem('river-name', n); } catch(e){}
+  return n;
+}
+function lobbyStatus(t){ $('lobbyStatus').textContent = t; }
+function toast(t){
+  const el = $('toast'); el.textContent = t; el.classList.remove('hidden');
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.add('hidden'), 3800);
+}
+function randomCode(){
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s='';
+  for (let i=0;i<5;i++) s += A[Math.floor(Math.random()*A.length)];
+  return s;
+}
+function peerMissing(){
+  if (typeof Peer === 'undefined'){ lobbyStatus('The connection library didn’t load. Check your internet connection and reload the page.'); return true; }
+  return false;
+}
+
+$('hostBtn').onclick = () => {
+  if (peerMissing()) return;
+  isHost = true;
+  const myName = myNameValue();
+  $('lobbyChoices').classList.add('hidden');
+  $('hostWait').classList.remove('hidden');
+  lobbyStatus('Opening a table…');
+  const code = randomCode();
+  peer = new Peer(PREFIX + code);
+  peer.on('open', () => {
+    $('codeOut').textContent = code;
+    const url = new URL(location.href); url.search = '?join=' + code; url.hash = '';
+    $('linkOut').value = url.toString();
+    lobbyStatus('Waiting for your friend to join…');
+  });
+  peer.on('connection', c => {
+    if (conn && conn.open){ c.on('open', () => { c.send({type:'full'}); setTimeout(() => c.close(), 300); }); return; }
+    conn = c;
+    c.on('data', msg => onHostData(msg, myName));
+    c.on('close', () => { if (conn === c){ toast('Your friend disconnected. They can rejoin with the same code.'); renderTurnOnly(); } });
+  });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id'){ peer.destroy(); $('hostBtn').onclick(); return; }
+    lobbyStatus('Connection problem: ' + (e.type || e.message) + '. Reload to try again.');
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch(e){} });
+};
+$('copyBtn').onclick = async () => {
+  try { await navigator.clipboard.writeText($('linkOut').value); toast('Invite link copied.'); }
+  catch { $('linkOut').select(); toast('Select the link and copy it.'); }
+};
+
+function onHostData(msg, myName){
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'hello'){
+    const guestName = String(msg.name || 'Guest').slice(0,16);
+    if (!state){
+      state = Engine.newGame([myName, guestName]);
+      state.dealer = 0;                  // host deals the first hand, so the guest goes first
+      Engine.dealRound(state);
+    } else {
+      state.names[1] = guestName;
+    }
+    startGameScreen();
+    broadcast();
+  } else if (msg.type === 'action' && state){
+    const res = Engine.applyAction(state, 1, msg.action);
+    if (!res.ok) conn.send({type:'error', text: res.error});
+    broadcast();
+  }
+}
+function broadcast(){
+  view = Engine.viewFor(state, 0);
+  render();
+  if (conn && conn.open) conn.send({type:'state', view: Engine.viewFor(state, 1)});
+}
+
+$('joinBtn').onclick = () => {
+  if (peerMissing()) return;
+  const code = $('codeInput').value.trim().toUpperCase();
+  if (code.length !== 5){ lobbyStatus('Game codes are 5 characters long.'); return; }
+  isHost = false;
+  const myName = myNameValue();
+  lobbyStatus('Connecting…');
+  $('joinBtn').disabled = true;
+  peer = new Peer();
+  peer.on('open', () => {
+    conn = peer.connect(PREFIX + code, {reliable:true, serialization:'json'});
+    conn.on('open', () => { conn.send({type:'hello', name: myName}); lobbyStatus('Connected. Waiting for the deal…'); });
+    conn.on('data', msg => {
+      if (msg.type === 'state'){ view = msg.view; startGameScreen(); render(); }
+      else if (msg.type === 'error') toast(msg.text);
+      else if (msg.type === 'full'){ lobbyStatus('That game already has two players.'); $('joinBtn').disabled = false; }
+    });
+    conn.on('close', () => { toast('Lost connection to the host. Reload and rejoin with the same code.'); });
+  });
+  peer.on('error', e => {
+    $('joinBtn').disabled = false;
+    lobbyStatus(e.type === 'peer-unavailable' ? `No game found with code ${code}. Check it with the host.` : 'Connection problem: ' + (e.type || e.message));
+  });
+};
+$('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
+
+function startGameScreen(){
+  $('lobby').classList.add('hidden');
+  $('game').classList.remove('hidden');
+}
+
+/* ---------- actions ---------- */
+function send(action){
+  if (isHost){
+    const res = Engine.applyAction(state, 0, action);
+    if (!res.ok) toast(res.error);
+    broadcast();
+  } else if (conn && conn.open){
+    conn.send({type:'action', action});
+  } else toast('Not connected to the host.');
+}
+
+/* ---------- rendering ---------- */
+const byId = id => view.hand.find(c => c.id === id);
+function myTurn(){ return view && view.phase === 'play' && view.current === view.me; }
+function ctxNow(){ return Engine.makeCtx(view, view.me); }
+function facingPickup(){ return ctxNow().facing; }
+
+function sortedHand(){
+  const order = {S:0,H:1,C:2,D:3};
+  const h = view.hand.slice();
+  if (sortMode === 'suit') h.sort((a,b) => order[a.s]-order[b.s] || a.r-b.r);
+  else h.sort((a,b) => a.r-b.r || order[a.s]-order[b.s]);
+  return h;
+}
+
+function render(){
+  if (!view) return;
+  const me = view.me, opp = 1 - me;
+  staged = staged.filter(id => byId(id));
+  if (!myTurn()) staged = [];
+
+  $('score').innerHTML = '';
+  const sc = $('score');
+  sc.append(view.names[me] + ' ');
+  const b1 = document.createElement('b'); b1.textContent = view.scores[me]; sc.append(b1);
+  sc.append(' – ');
+  const b2 = document.createElement('b'); b2.textContent = view.scores[opp]; sc.append(b2);
+  sc.append(' ' + view.names[opp]);
+
+  $('oppName').textContent = view.names[opp];
+  $('oppMeta').textContent = `${view.oppCount} card${view.oppCount === 1 ? '' : 's'}` + (view.dealer === opp ? ' · dealt this hand' : '');
+  const backs = $('oppBacks'); backs.innerHTML = '';
+  for (let i = 0; i < Math.min(view.oppCount, 20); i++) backs.appendChild(backEl());
+
+  $('myName').textContent = view.names[me] + (view.dealer === me ? ' (you dealt)' : '');
+
+  // discard
+  const disc = $('discard'); disc.innerHTML = '';
+  const topEl = cardEl(view.top);
+  const topKey = view.top.id + ':' + view.log.length + ':' + (view.log[0]||'');
+  if (lastRenderedTop !== null && lastRenderedTop !== topKey && view.lastPlay) topEl.classList.add('land');
+  lastRenderedTop = topKey;
+  disc.appendChild(topEl);
+  if (view.calledSuit){
+    const cb = document.createElement('span');
+    cb.className = 'called-badge' + ((view.calledSuit==='H'||view.calledSuit==='D') ? ' red' : '');
+    cb.textContent = Engine.SYM[view.calledSuit] + ' in play'; disc.appendChild(cb);
+  }
+  if (view.pending.amount > 0){
+    const badge = document.createElement('span'); badge.className = 'pickup-badge';
+    badge.textContent = '+' + view.pending.amount; disc.appendChild(badge);
+  }
+  $('deckLabel').textContent = `${view.deckCount} in deck`;
+
+  renderTurnOnly();
+
+  const log = $('log'); log.innerHTML = '';
+  view.log.slice(0,5).forEach(t => { const li = document.createElement('li'); li.textContent = t; log.appendChild(li); });
+
+  // game over
+  const over = view.phase === 'over';
+  $('overBox').classList.toggle('hidden', !over);
+  if (over){
+    $('overTitle').textContent = view.winner === me ? 'You win the hand' : `${view.names[view.winner]} wins the hand`;
+    $('overSub').textContent = `${view.names[view.dealer]} dealt this one, so ${view.names[1 - view.dealer]} deals next and ${view.names[view.dealer]} plays first.`;
+  }
+
+  renderHandAndTray();
+}
+
+function renderTurnOnly(){
+  if (!view) return;
+  const me = view.me, opp = 1 - me, t = $('turn');
+  t.innerHTML = '';
+  let head, sub = '';
+  if (view.phase === 'over'){ head = 'Hand over'; }
+  else if (myTurn()){
+    head = 'Your turn';
+    const ctx = ctxNow();
+    if (ctx.facing) sub = `Answer with a Queen, or pick up ${view.pending.amount}.`;
+    else if (ctx.mustSuit) sub = `Your Jack skipped ${view.names[opp]}. Play a ${Engine.SYM[ctx.mustSuit]} or pick up.`;
+    else if (!Engine.hasPlay(ctx, view.hand)) sub = 'You can’t play anything, so pick up a card.';
+    else sub = view.calledSuit ? `Play a ${Engine.SYM[view.calledSuit]}, or an Ace.` : `Play on the ${Engine.label(view.top)}.`;
+    if (!ctx.facing && view.pending.amount > 0) sub += ` ${view.names[opp]} still faces +${view.pending.amount}.`;
+  } else {
+    head = `${view.names[opp]}’s turn`;
+    if (view.pending.amount > 0 && view.pending.target === opp) sub = `They must answer your +${view.pending.amount}.`;
+    if (!isHost && (!conn || !conn.open)) sub = 'Disconnected from the host.';
+    if (isHost && (!conn || !conn.open)) sub = 'Waiting for them to reconnect…';
+  }
+  t.append(head);
+  if (sub){ const s = document.createElement('small'); s.textContent = sub; t.appendChild(s); }
+}
+
+function renderHandAndTray(){
+  const turn = myTurn(), ctx = ctxNow(), facing = ctx.facing;
+  const canPlayAny = Engine.hasPlay(ctx, view.hand);
+  const stagedCards = staged.map(byId);
+  const last = stagedCards[stagedCards.length - 1];
+
+  // hand
+  const hand = $('hand'); hand.innerHTML = '';
+  sortedHand().forEach(c => {
+    const el = cardEl(c, 'button');
+    const isStaged = staged.includes(c.id);
+    let can = false;
+    if (turn && !isStaged) can = last ? Engine.canFollow(last, c) : Engine.startsOn(ctx, c);
+    el.classList.add(isStaged ? 'staged' : (turn ? (can ? 'can' : 'cant') : 'idle'));
+    el.disabled = !turn || isStaged;
+    el.onclick = () => { if (!can) { const r = Engine.checkSequence(ctx, [...stagedCards, c], view.hand); toast(r.reason || 'That card can’t go next.'); return; } staged.push(c.id); renderHandAndTray(); };
+    hand.appendChild(el);
+  });
+
+  // tray
+  const tc = $('trayCards'); tc.innerHTML = '';
+  stagedCards.forEach((c, i) => {
+    const el = cardEl(c, 'button');
+    const o = document.createElement('span'); o.className = 'order'; o.textContent = i + 1; el.appendChild(o);
+    el.title = 'Take back this card and any after it';
+    el.onclick = () => { staged = staged.slice(0, i); renderHandAndTray(); };
+    tc.appendChild(el);
+  });
+
+  const tray = $('tray'), hint = $('trayHint');
+  tray.classList.remove('ready','bad'); hint.classList.remove('bad');
+  const res = stagedCards.length ? Engine.checkSequence(ctx, stagedCards, view.hand) : null;
+  if (!turn){
+    hint.textContent = view.phase === 'over' ? '' : 'Wait for your turn.';
+  } else if (!stagedCards.length){
+    hint.textContent = facing
+      ? `Tap a Queen to send the pick-up back, or pick up ${view.pending.amount}.`
+      : !canPlayAny
+        ? 'Nothing in your hand can be played, so you must pick up a card.'
+        : ctx.mustSuit
+          ? `Your Jack gave you another go: play a ${Engine.SYM[ctx.mustSuit]}.`
+          : 'Tap cards in the order you want to play them. Highlighted cards can go next.';
+  } else if (res.ok){
+    tray.classList.add('ready');
+    const q = stagedCards.filter(c=>c.r===12).length, j = stagedCards.filter(c=>c.r===11).length;
+    const bits = [];
+    if (q) bits.push(`your opponent faces +${view.pending.amount + 2*q}`);
+    if (j) bits.push(`${j} skip${j>1?'s':''}`);
+    if (res.kingPickup) bits.push(`you have no ${Engine.SYM[stagedCards[stagedCards.length-1].s]} to add to the King, so you’ll pick up one`);
+    else if (stagedCards.length === view.hand.length) bits.push('that’s your last card');
+    if (res.needsSuit) bits.push('choose the new suit to play');
+    hint.textContent = `Ready to play ${stagedCards.length} card${stagedCards.length>1?'s':''}` + (bits.length ? ' — ' + bits.join(', ') + '.' : '.') + ' Tap a card in the tray to take it back.';
+  } else {
+    tray.classList.add('bad'); hint.classList.add('bad'); hint.textContent = res.reason;
+  }
+
+  const pickSuit = turn && res && res.ok && res.needsSuit;
+  $('playBtn').classList.toggle('hidden', !!pickSuit);
+  $('suitPick').classList.toggle('hidden', !pickSuit);
+  $('playBtn').disabled = !turn || !res || !res.ok;
+  $('playBtn').textContent = stagedCards.length > 1 ? `Play ${stagedCards.length} cards` : 'Play';
+  $('clearBtn').classList.toggle('hidden', !stagedCards.length);
+  const mayDraw = turn && (facing || !canPlayAny);
+  $('drawBtn').disabled = !mayDraw;
+  $('drawBtn').title = mayDraw ? '' : 'You can only pick up when you can’t play';
+  $('drawBtn').textContent = facing ? `Pick up ${view.pending.amount}` : 'Pick up a card';
+  $('deckBtn').disabled = !mayDraw;
+  $('playArea').classList.toggle('hidden', view.phase === 'over');
+}
+
+$('playBtn').onclick = () => { const ids = staged.slice(); staged = []; send({kind:'play', ids}); };
+Engine.SUITS.forEach(su => {
+  const b = document.createElement('button');
+  b.className = 'suit-btn' + ((su==='H'||su==='D') ? ' red' : '');
+  b.textContent = Engine.SYM[su];
+  b.setAttribute('aria-label', 'Change the suit to ' + Engine.SUIT_NAME[su]);
+  b.onclick = () => { const ids = staged.slice(); staged = []; send({kind:'play', ids, suit: su}); };
+  $('suitPick').appendChild(b);
+});
+$('clearBtn').onclick = () => { staged = []; renderHandAndTray(); };
+$('drawBtn').onclick = () => { staged = []; send({kind:'draw'}); };
+$('deckBtn').onclick = () => $('drawBtn').click();
+$('againBtn').onclick = () => send({kind:'newRound'});
+$('sortBtn').onclick = () => { sortMode = sortMode === 'suit' ? 'rank' : 'suit'; $('sortBtn').textContent = sortMode === 'suit' ? 'Sort by rank' : 'Sort by suit'; renderHandAndTray(); };
+
+const rules = $('rules');
+$('rulesBtn1').onclick = $('rulesBtn2').onclick = () => rules.showModal();
+$('closeRules').onclick = () => rules.close();
+</script>
+</body>
+</html>
